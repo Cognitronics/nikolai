@@ -204,10 +204,12 @@ class Runtime:
             return {"task": False, "error": "read-only"}
         a = L.task_from_text(text)
         self.note(text, "you", True)
+        listened = self._listened(text)
         if a:                                  # an instruction: the human is the teacher now
             self.ll.new_task(self.lw, a)
+            self.ll.task_text = text
             self.user_sentences.append(text)
-            return {"task": True}
+            return {"task": True, "listened": listened}
         with torch.no_grad():                  # anything else: it hears it and answers
             g, w = self.u.brain, self.lw
             question = L.question_from_text(text)
@@ -221,7 +223,17 @@ class Runtime:
             self.lh = h
         if answer:
             self.note(answer, "says", True)
-        return {"task": False, "answer": answer, "truth": truth}
+        return {"task": False, "answer": answer, "truth": truth, "listened": listened}
+
+    def _listened(self, text):
+        """Version 22: how much it looked at each word of what you said (words it doesn't know: not at all)."""
+        words = L.words(text)[:16]
+        ids = self.u.ws.encode_ids(words, 16)
+        g = self.u.brain
+        if not ids or not hasattr(g, "listened_to"):
+            return []
+        w = g.listened_to(ids)
+        return [[self.u.ws.word(i), round(x, 3)] for i, x in zip(ids, w)]
 
     # ------------------------------------------------------------ practise, test, save
     def practice(self):

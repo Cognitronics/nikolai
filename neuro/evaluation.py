@@ -43,6 +43,11 @@ Phase 10 – Understands sizes and combines words (version 17): a big and a smal
 Phase 10b – Imagines combinations: does "big stone" (never heard) make it expect a bigger stone than "small stone"?
           Version 18: the hands can use imagination – before choosing between a big and a small one, it compares both
           with what it expects from what it heard. "Trust" = how much it has learned to follow that.
+Phase 11 – Understands new ways of saying it (version 21): the teacher says instructions in frames ("Take a stone,
+          please!", "Can you take a stone?", "Now …!", "Please …"). Test: frames it never heard with this verb ("Can
+          you go to the river?" – "can you" only heard with taking and eating) and a frame it never heard at all
+          ("Could you take a stone?" – "could" only from books). Tested like Phase 6b – from a start that doesn't give
+          the answer away, 4 steps – against no sentence and acting at random; "understood" = at least 70 % and at least 30 points better than without.
 Phase 7 – Answers questions about itself: a random situation (place, hunger, what it carries, what it just did),
           then the teacher asks ("Where are you?" …). Is its answer exactly the true one? Baseline: always giving the
           most frequent answer. A question type counts when it is right in at least 70 % and 30 points above that
@@ -234,9 +239,8 @@ def phase3(g, ws, steps=300, seed=7):
         if b:
             z_state = g.speech_state(h_before, torch.tensor([w.senses()]), act)
             said = [ws.word(i) for i in g.utter(z_state)]
-            expected_text = L.words(b)
             total += 1
-            correct += said == expected_text
+            correct += any(said == L.words(x) for x in L.describe_all(ev, w))   # any way the teacher says it
             if len(examples) < 6 and (not examples or examples[-1]["expected"] != b):
                 examples.append({"said": " ".join(said), "expected": b})
         heard = ws.encode_ids(L.words(b), 16) if b and z.random() < 0.6 else []
@@ -397,7 +401,30 @@ def run_all(g, ws, trials=30, book=None):
             "phase3": phase3(g, ws), "phase4": phase4(g, ws, max(10, trials)),
             "phase5": phase5(g, ws, trials), "phase6": phase6(g, ws, book, trials),
             "phase7": phase7(g, ws, trials), "phase8": phase8(g, ws, trials),
-            "phase9": phase9(g, ws), "phase10": phase10(g, ws, trials)}
+            "phase9": phase9(g, ws), "phase10": phase10(g, ws, trials), "phase11": phase11(g, ws, trials)}
+
+
+# ------------------------------------------------------------ Phase 11 (version 21): new ways of saying it
+FRAME_TASKS = [("take", "stone"), ("take", "branch"), ("go", "river"), ("go", "forest"), ("put", "stone"),
+               ("put", "branch")]          # (eating: it eats anyway, even when not hungry – not testable)
+
+
+def phase11(g, ws, trials=20):
+    rows = []
+    for a in FRAME_TASKS:
+        plain = L.INSTRUCTIONS[a]
+        options = [("plain", plain, False), ("trained frame", L.paraphrases(a)["please_end"], False)]
+        options += [(f"new with “{a[0]}”", L.paraphrases(a, trained=False)[f], True)
+                    for f, v in sorted(L.HELD_OUT_FRAMES) if v == a[0]]
+        options.append(("never heard", L.NEW_FRAME[1](L._bare(plain)), True))
+        without = sum(task_trial(g, ws, a, s, with_sentence=False, fair=True) for s in range(trials)) / trials
+        random_acts = sum(task_trial(g, ws, a, s, random_acts=True, fair=True) for s in range(trials)) / trials
+        for kind, sentence, new in options:
+            r = {"task": sentence, "plain": plain, "kind": kind, "new": new, "without": without, "random": random_acts,
+                 "with": sum(task_trial(g, ws, a, s, sentence=sentence, fair=True) for s in range(trials)) / trials}
+            r["verdict"] = verdict(r)
+            rows.append(r)
+    return rows
 
 
 # ------------------------------------------------------------ Phase 10 (version 17): sizes and combining words
@@ -603,6 +630,14 @@ def milestones(e):
     p8 = e.get("phase8")
     if p8:
         res["Phase 8 · Tells its friend where food is"] = any(r["verdict"] == "understood" for r in p8["friend"])
+    p11 = e.get("phase11")
+    if p11:
+        combos = [r for r in p11 if r["new"] and r["kind"] != "never heard"]
+        fresh = [r for r in p11 if r["kind"] == "never heard"]
+        res["Phase 11 · Understands a known frame with a new verb (“Can you go to the river?”)"] = \
+            sum(r["verdict"] == "understood" for r in combos) >= len(combos) / 2
+        res["Phase 11b · Understands a frame it never heard (“Could you take a stone?”)"] = \
+            sum(r["verdict"] == "understood" for r in fresh) >= len(fresh) / 2
     p10 = e.get("phase10")
     if p10:
         trained = [r for r in p10["pairs"] if not r["held_out"]]

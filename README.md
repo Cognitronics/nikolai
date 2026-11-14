@@ -42,6 +42,9 @@ second by second.*
 - **Lets imagination choose for its hands.** Before it takes one of a big and a small thing, it looks at both and
   compares them with what it expects from what it just heard ("Take a big stone!" → something stone-like and big).
   Its hands only decide whether the size matters at all; which one – big or small – comes from imagination alone.
+- **Listens with attention.** Besides the end of a sentence, its hearing can look back at every word – so "Take a
+  stone, please!" or "Could you take a stone?" mean the same to it as "Take a stone!". The dashboard chat shows which
+  words it listened to. The teacher says things in different ways ("Can you …?", "Now …!", "…, please!").
 - **Has a safety net.** The best brain so far is kept after every test. If the tests drop clearly twice in a row, it
   goes back to that brain and learns more slowly for a while (idea from mini-AGI's revert guard).
 - **Shows its word memory.** A word cloud of what it says, the words closest to any word in its head (from books and
@@ -71,6 +74,7 @@ second by second.*
 | 7 | Does it answer questions about itself truthfully (vs. guessing)? |
 | 8 | Does it tell its friend where food is (vs. the line cut)? |
 | 9 | Does it imagine what it knows – and stay unsure about what it never touched? |
+| 11 / 11b | Does it understand a known frame with a new verb ("Can you go to the river?") and a frame it never heard ("Could you take a stone?")? |
 | 10 / 10b / 10c (+ trust) | Does it pick the big or the small one on request (vs. the sentence without the size) – also for combinations it never heard? Does it imagine a "big stone" bigger than a "small stone"? |
 
 ## Install (Linux)
@@ -151,6 +155,17 @@ older versions (with German names) load as they are.
   tenth of the speed. Tested against version 19 (two one-hour runs each): old skills did not get steadier – describing
   what just happened (Phase 3) got clearly worse (0.68–0.77 instead of 0.85–0.92), because the slow speech could not
   keep up with the new sentences with sizes. "Big stone" about the same. Not shipped.
+- **21** (folded into 22) the teacher says things in different ways; Phase 11 tests frames never heard. Against
+  version 19: slightly better everywhere, but within the noise – and a "…, please!" at the end still threw it off
+  (its hearing passed on mostly the end of a sentence).
+- **22** Attention while hearing (four heads look back at every word) – with the varied teacher of 21. Tested against
+  version 21 (two one-hour runs each, 40 trials per sentence; points = how much more often it does it with the
+  sentence than without): "…, please!" +39 instead of +22 – now as good as the plain sentence (+41); frames never heard
+  ("Could you …?") understood in 5 of 12 cases instead of 2 of 11, known frames with a new verb ("Can you put down …?")
+  4 of 8 instead of 2 of 7. Putting down: understood in every way of saying it, in both runs. Other phases within the
+  noise; going places stays the weak spot. After one hour its attention is still spread almost evenly over the words
+  (e.g. 26 / 27 / 23 / 25 % for "take a stone please"): the gain so far comes from hearing the whole sentence instead
+  of mostly its end, not yet from picking out single words.
 
 ## Next
 

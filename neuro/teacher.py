@@ -42,6 +42,7 @@ generalisation, Lake & Baroni 2018, Hill et al. 2020).
 Everything the teacher says is correct English and true in the world. It knows nothing about the brain's insides.
 """
 
+import random
 import re
 
 from .world import RECIPE, SIZES, VARIANTS
@@ -90,6 +91,40 @@ SIZED_RATE = 0.4                                           # share of instructio
 MOD_OF = {v: SIZES.index(k[2]) + 1 for k, v in SIZED.items()}  # sentence → which one the hands should choose
 
 
+# Version 21 – the teacher says things in different ways. Instructions come in frames around the plain sentence:
+# "Take a stone, please!", "Can you take a stone?", "Now take a stone!", "Please take a stone." Some frames are never
+# used with some verbs (held out), and one frame is never used at all – only in the test (Phase 11): does NikolAI
+# understand "Can you go to the river?" (heard "can you" only with other verbs) and "Could you take a stone?" ("could"
+# only from books)? No new verbs here: "grab", "pick up", "drop" stay the book-only words of Phase 6b.
+FRAMES = {"please_end": lambda s: f"{s}, please!", "can": lambda s: f"Can you {s[0].lower() + s[1:]}?",
+          "now": lambda s: f"Now {s[0].lower() + s[1:]}!", "please_start": lambda s: f"Please {s[0].lower() + s[1:]}."}
+NEW_FRAME = ("could", lambda s: f"Could you {s[0].lower() + s[1:]}?")      # never said by the teacher
+FRAMED_VERBS = ("take", "put", "go", "eat")
+HELD_OUT_FRAMES = {("can", "go"), ("can", "put")}                          # frame never used with this verb
+PARAPHRASE_RATE = 0.5
+_Z = random.Random(21)
+
+
+def _bare(sentence):
+    return sentence.rstrip("!.?")
+
+
+def paraphrases(task, trained=True):
+    """All framed ways to say this instruction ({frame: sentence}); trained=True: only the ones used in practice."""
+    if task not in INSTRUCTIONS or task[0] not in FRAMED_VERBS:
+        return {}
+    plain = _bare(INSTRUCTIONS[task])
+    return {f: fn(plain) for f, fn in FRAMES.items() if not (trained and (f, task[0]) in HELD_OUT_FRAMES)}
+
+
+def say_instruction(task, z=None):
+    """The instruction for a task – plain or (half of the time) in one of the trained frames."""
+    if len(task) == 3 or z is None or z.random() >= PARAPHRASE_RATE:
+        return instruction(task)
+    p = paraphrases(task)
+    return z.choice(list(p.values())) if p else instruction(task)
+
+
 def held_out(thing, size):
     return (size, thing) in HELD_OUT
 
@@ -121,8 +156,37 @@ def prompted_words(sentence):
     return words(m.group(1)) if m else None
 
 
-def describe(ev, world):
-    """What the teacher says about an action (or None)."""
+def describe(ev, world, z=None):
+    """What the teacher says about an action (or None). With z (version 21) it varies how it says it; without, the
+    plain way (for tests). describe_all gives every way."""
+    all_ = describe_all(ev, world)
+    if not all_:
+        return None
+    return z.choice(all_) if z is not None and len(all_) > 1 else all_[0]
+
+
+def describe_all(ev, world):
+    """Every way the teacher may describe this action – the plain one first."""
+    v, o, ok = ev["verb"], ev["obj"], ev["ok"]
+    if v == "go" and ok and o in DIRECTIONS:
+        t = ev["target"]
+        return [f"You go {PLACE_TO[t]}.", f"Now you are {PLACE_AT[t]}.", f"You went {PLACE_TO[t]}."]
+    if v == "take" and ok and o not in DIRECTIONS:
+        a = _a(o, ev.get("size"))
+        return [f"You take {a}.", f"Now you have {a}.", f"You took {a}."]
+    if v == "eat" and ok and o == "apple":
+        a = _a("apple", ev.get("size")) if ev.get("size") else "an apple"
+        return [f"You eat {a}. Yummy!", f"Yummy, {a}!", f"You ate {a}."]
+    if v == "put" and ok and o not in DIRECTIONS:
+        the = _the(o, ev.get("size"))
+        return [f"You put down {the}.", f"{the[0].upper() + the[1:]} is on the ground now."]
+    if v == "build" and ok and o in RECIPE:
+        return ["You build a stone axe!", "Now you have a stone axe!"]
+    one = _describe_plain(ev, world)
+    return [one] if one else []
+
+
+def _describe_plain(ev, world):
     v, o, ok = ev["verb"], ev["obj"], ev["ok"]
     if v in ("wait", "say"):
         return None
@@ -208,7 +272,7 @@ def hindsight(ev):
     out = []
     a = action_of(ev)
     if a and a not in NEVER_TRAINED:
-        out.append(INSTRUCTIONS[a])
+        out.append(say_instruction(a, _Z))                       # version 21: sometimes in a trained frame
         sized = (a[0], a[1], ev.get("size"))
         if sized in SIZED and not held_out(a[1], ev["size"]):
             out.append(SIZED[sized])
@@ -290,7 +354,8 @@ class Teacher:
                     task = (task[0], task[1], self.z.choice(sizes))
         self.task, self.since = task, 0
         self.trials += 1
-        return instruction(task)
+        self.task_text = say_instruction(task, self.z)
+        return self.task_text
 
     # ------------------------------------------------------------ listening
     def needs(self, world, thing):
@@ -371,7 +436,7 @@ class Teacher:
             self.since_hint = 0
             direct = 0.2 if self.friend else 0.5             # with a friend around, the friend should tell
             parts.append(where_sentence(world.windfall) if self.z.random() < direct else "Hungry? Say: where is an apple?")
-        descr = describe(ev, world) if ev else None
+        descr = describe(ev, world, self.z) if ev else None
         name = STATION_NAME.get(ev["target"]) if ev and ev["verb"] == "go" and ev["ok"] and self.z.random() < 0.3 else None
         if descr and self.z.random() < self.rate:
             parts.append(descr)
@@ -389,7 +454,7 @@ class Teacher:
             elif self.since >= DEADLINE:
                 self.task, self.pause = None, self.z.randint(5, 25)
             elif self.since % 10 == 0:
-                parts.append(instruction(self.task))            # say it again
+                parts.append(getattr(self, "task_text", None) or instruction(self.task))   # say it again
         elif self.instructions_on:
             self.pause -= 1
             if self.pause <= 0:
@@ -404,6 +469,12 @@ class Teacher:
 def all_sentences():
     """Everything the teacher can say (for the reading vocabulary: its words must all be known)."""
     out = list(INSTRUCTIONS.values()) + list(STATION_NAME.values()) + [where_sentence(o) for o in PLACE_AT]
+    for a in INSTRUCTIONS:                                         # version 21: every frame, the new one too
+        out += list(paraphrases(a, trained=False).values())
+        if a[0] in FRAMED_VERBS:
+            out.append(NEW_FRAME[1](_bare(INSTRUCTIONS[a])))
+    out += ["Now you are in the hut.", "You went to the hut.", "Now you have a stone.", "You took a stone.",
+            "Yummy, an apple!", "You ate an apple.", "The stone is on the ground now.", "Now you have a stone axe!"]
     out += ["You can walk north, south, east or west.", "There is no path that way.", "That doesn't work.",
             "You can't carry any more.", "You can't eat that.", "You eat an apple. Yummy!", "You have no apple.",
             "That can't be built.", "You build a stone axe!", "You can build things at the workbench.",
@@ -433,4 +504,9 @@ def task_from_text(text):
     for a, sentence in list(INSTRUCTIONS.items()) + list(SIZED.items()):
         if t == _norm(sentence):
             return a
+    for a in INSTRUCTIONS:                                         # version 21: framed ways too
+        for sentence in list(paraphrases(a, trained=False).values()) + (
+                [NEW_FRAME[1](_bare(INSTRUCTIONS[a]))] if a[0] in FRAMED_VERBS else []):
+            if t == _norm(sentence):
+                return a
     return None

@@ -57,6 +57,10 @@ class Vocabulary:
         return self.vocab_list[i] if i < len(self.vocab_list) else "?"
 
 
+ATTN_HEADS = 4            # version 22: attention while hearing
+ATTN_DIM = 64
+
+
 class Brain(nn.Module):
     def __init__(self, vocab=400, h=256):
         super().__init__()
@@ -73,6 +77,16 @@ class Brain(nn.Module):
         self.hearing = nn.GRU(WORD_DIM, READ_H, batch_first=True)      # = the reader
         self.read_out = nn.Linear(READ_H, vocab)                    # reading: which word comes next?
         self.hear_proj = nn.Linear(READ_H, 128)
+        # version 22 – attention while hearing: besides the end of the sentence, it can look back at every word.
+        # Four learned "questions" (heads) each pick out the words that matter to them, wherever they stand ("Take a
+        # stone, please!" – the "stone" is not at the end). Starts with no influence (zero output), so an older brain
+        # first behaves exactly as before.
+        self.attn_key = nn.Linear(READ_H, ATTN_DIM)
+        self.attn_query = nn.Parameter(torch.randn(ATTN_HEADS, ATTN_DIM) * 0.1)
+        self.attn_proj = nn.Linear(ATTN_HEADS * READ_H, 128)
+        with torch.no_grad():
+            self.attn_proj.weight.zero_()
+            self.attn_proj.bias.zero_()
         self.act = nn.Embedding(nv * no + 1, 32)                 # last action (+1: none yet)
         self.memory = nn.GRUCell(128 + 128 + 32, h)
         self.verb_head = nn.Linear(h, nv)
@@ -111,8 +125,27 @@ class Brain(nn.Module):
         lengths = (sentences != PAD).sum(1)
         outp, _ = self.hearing(self.word(sentences))
         idx = (lengths - 1).clamp(min=0)
-        last_out = torch.tanh(self.hear_proj(outp[torch.arange(sentences.shape[0]), idx]))
+        weights = self.attention(outp, sentences)
+        looked_back = torch.einsum("bhl,blr->bhr", weights, outp).reshape(outp.shape[0], -1)
+        last_out = torch.tanh(self.hear_proj(outp[torch.arange(sentences.shape[0]), idx]) + self.attn_proj(looked_back))
         return last_out * (lengths > 0).float().unsqueeze(1)
+
+    def attention(self, outp, sentences):
+        """(B, heads, L): how much each head looks at each word (padding: never)."""
+        scores = torch.einsum("bld,hd->bhl", self.attn_key(outp), self.attn_query) / ATTN_DIM ** 0.5
+        scores = scores.masked_fill((sentences == PAD).unsqueeze(1), -1e9)
+        return torch.softmax(scores, -1)
+
+    @torch.no_grad()
+    def listened_to(self, ids):
+        """Version 22, for the dashboard: how much it looked at each word of a sentence (averaged over the heads,
+        weighted by how much each head is used)."""
+        x = torch.tensor([ids])
+        outp, _ = self.hearing(self.word(x))
+        w = self.attention(outp, x)[0]                                   # (heads, L)
+        use = self.attn_proj.weight.view(128, ATTN_HEADS, -1).abs().sum((0, 2))
+        use = use / use.sum() if float(use.sum()) > 0 else torch.full_like(use, 1 / ATTN_HEADS)
+        return (use.unsqueeze(1) * w).sum(0).tolist()
 
     # ------------------------------------------------------------ Vorstellung
     def imagine(self, sentences):

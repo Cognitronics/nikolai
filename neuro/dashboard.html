@@ -302,6 +302,9 @@
       <div id="sizes" class="small" style="margin-top:14px">–</div>
       <p class="small" style="margin-top:18px">Imagined size from the words alone (0 = tiny, 1 = huge):</p>
       <div id="sizeimag" class="small" style="margin-top:8px">–</div>
+      <h3 style="margin-top:44px">Saying it differently</h3>
+      <p class="small">The teacher says instructions in different ways: “Take a stone, please!”, “Can you take a stone?”, “Now …!”, “Please …”. Marked rows were never heard: “can you” with going or putting down (only with taking and eating), and “could you” at all (only from books). From a start that doesn't give the answer away, 4 steps, against no sentence.</p>
+      <div id="frames" class="small" style="margin-top:14px">–</div>
     </div>
     <div>
       <h3>Asking for things</h3>
@@ -442,6 +445,10 @@ function draw(z){
       $("#whereq").innerHTML = `<div class="tabwrap"><table><tr><th>Hears</th><th style="text-align:right">With</th><th style="text-align:right">Without</th><th style="text-align:right">Random</th><th>Verdict</th></tr>` +
         p.phase5.where_q.map(r => `<tr><td>${quote(r.sentence)}</td><td class="n"><span class="bar" style="width:${Math.round(r.with * 40)}px"></span>${pct(r.with)}</td><td class="n">${pct(r.without)}</td><td class="n">${pct(r.random)}</td><td class="${UK[r.verdict] || ""}">${esc(r.verdict)}</td></tr>`).join("") +
         `</table></div><p class="small" style="margin-top:10px">Asks “where …?” on its own within 10 steps: hungry ${pct(f.hungry)} · full ${pct(f.full)} · random ${pct(f.random)}.</p>`;
+    }
+    if (p.phase11){
+      $("#frames").innerHTML = `<div class="tabwrap"><table><tr><th>Instruction</th><th style="text-align:right">With</th><th style="text-align:right">Without</th><th>Verdict</th></tr>` +
+        p.phase11.map(r => `<tr class="${r.new ? "nie" : ""}"><td><span class="de">${quote(r.task)}</span><span class="en">${esc(r.kind)}</span></td><td class="n"><span class="bar" style="width:${Math.round(r.with * 40)}px"></span>${pct(r.with)}</td><td class="n">${pct(r.without)}</td><td class="${UK[r.verdict] || ""}">${esc(r.verdict)}</td></tr>`).join("") + `</table></div>`;
     }
     if (p.phase10){
       const q = p.phase10;
@@ -595,6 +602,10 @@ async function say(text){
   c.insertAdjacentHTML("beforeend", `<div class="firstperson">${esc(text)}</div>`);
   try {
     const r = await (await fetch("say", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})})).json();
+    if (r.listened && r.listened.length){
+      const mx = Math.max(...r.listened.map(x => x[1]));
+      c.insertAdjacentHTML("beforeend", `<div class="small listened">listened to: ${r.listened.map(([w, x]) => `<span style="opacity:${(0.25 + 0.75 * x / mx).toFixed(2)};font-weight:${x >= 0.6 * mx ? 600 : 400}">${esc(w)}</span>`).join(" ")}</div>`);
+    }
     const a = r.task ? `<span class="small">(instruction – watch the world)</span>` : r.answer ? esc(r.answer) : `<span class="small">(silence)</span>`;
     c.insertAdjacentHTML("beforeend", `<div class="er">${a}${r.truth ? `<span class="small truth">true answer: “${esc(r.truth)}”</span>` : ""}</div>`);
   } catch (e) { c.insertAdjacentHTML("beforeend", `<div class="er small">(not reachable)</div>`); }

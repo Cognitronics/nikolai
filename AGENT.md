@@ -16,12 +16,12 @@
 ```
 neuro/
 ├── __main__.py       # CLI entry point (argparse + server.start_server)
-├── brain.py          # Neural brain: GRU perception, hearing, memory, world model, speech, imagination
+├── brain.py          # Neural brain: GRU perception, hearing (+ attention), memory, world model, speech, imagination
 ├── server.py         # Runtime: 32 parallel worlds, PPO loop, web server, live world, tests
 ├── world.py          # Simulated world: 5 places, things, hunger, recipe, windfall apples, sizes
 ├── teacher.py        # Teacher agent: describes, names, instructs, asks, listens, praises
 ├── practice.py       # PPO learning: curiosity reward, hindsight relabelling, size lessons
-├── evaluation.py     # 10 test phases with baselines, verdicts, milestones
+├── evaluation.py     # 11 test phases with baselines, verdicts, milestones
 ├── reading.py        # BabyLM corpus reading: GRU language model, pre-reading
 ├── imagination.py    # Property-based imagination: 14 properties, Gaussian predictions w/ uncertainty
 ├── memory.py         # Word cloud, nearest words (cosine), Obsidian vault generation
@@ -39,7 +39,7 @@ neuro/
 | **Learning** | PPO (Schulman et al. 2017), curiosity (Pathak et al. 2017), hindsight relabelling (Andrychowicz et al. 2017) |
 | **Reading** | BabyLM corpus (~100M words), GRU language model, pre-reading phase before live training |
 | **Imagination** | Predictive coding (Rao & Ballard 1999): 14 properties (colour, size, shape, surface, weight, taste), uncertainty-aware |
-| **Tests** | 10+ phases, each with controls (with sentence, without, random, made-up words). "Understood" = ≥70% and ≥30pts better than baseline |
+| **Tests** | 11 phases, each with controls (with sentence, without, random, made-up words). "Understood" = ≥70% and ≥30pts better than baseline |
 
 ## Build & Run (Current State)
 
@@ -84,7 +84,7 @@ Brains saved every 10 minutes and on stop. Older German-named brains load via `l
 - **Language:** All code in English (since v16)
 - **Single file, single responsibility:** Each `neuro/*.py` has one clear role
 - **No external config files:** Paths passed via CLI args
-- **Versioned workdirs:** `neuro17/`, `neuro18/`, `neuro19/` — each version gets its own directory
+- **Versioned workdirs:** `neuro19/`, `neuro22/`, … — each version gets its own directory (versions that were tested but not released, e.g. 20 and 21, are listed in the README history)
 - **Systemd services:** `nikolai-neuro.service` (live) and `nikolai-reading.service` (pre-read). Adjust user/paths for your system.
 
 ## What to Avoid
